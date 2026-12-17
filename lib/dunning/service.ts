@@ -264,6 +264,12 @@ export async function processCase(
     return "stopped";
   }
 
+  // Keep an unsent reminder due until delivery is configured on the deployment.
+  if (!deps.email.live && process.env.NODE_ENV === "production") {
+    deps.log?.("[dunning] delivery paused: RESEND_API_KEY is missing");
+    return "paused";
+  }
+
   const step = action.step;
   const category: DeclineCategory = c.decline_category ?? "hard";
   const template = settings.templates[category][step]!;
