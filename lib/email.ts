@@ -67,12 +67,9 @@ export function createEmailClient(options: {
     let n = 0;
     return {
       live: false,
-      async send(message) {
+      async send() {
         const id = `logged_${Date.now()}_${++n}`;
-        log(
-          `[email:log] (no RESEND_API_KEY, not sent) id=${id} from=${JSON.stringify(message.from)} to=${message.to} ` +
-            `subject=${JSON.stringify(message.subject)}`,
-        );
+        log(`[email:log] (no RESEND_API_KEY, not sent) id=${id}`);
         return { id, delivered: false, reason: "no_api_key" };
       },
     };
