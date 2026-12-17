@@ -23,7 +23,10 @@ describe("email client", () => {
     const result = await client.send(message);
     expect(result).toMatchObject({ delivered: false, reason: "no_api_key" });
     expect(fetch).not.toHaveBeenCalled();
-    expect(lines[0]).toContain("to=jamie@example.com");
+    expect(lines[0]).toContain(result.id);
+    expect(lines[0]).not.toContain(message.to);
+    expect(lines[0]).not.toContain(message.from);
+    expect(lines[0]).not.toContain(message.subject);
     expect(lines[0]).not.toContain("<p>Hi</p>"); // never dumps the body
   });
 
