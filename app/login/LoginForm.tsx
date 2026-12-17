@@ -29,10 +29,18 @@ export function LoginForm({ next }: { next: string }) {
       const account = await firebaseSignIn(email.trim(), password);
       const session = await fetch("/api/auth/firebase-session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ idToken: account.idToken }) });
       if (!session.ok) {
-        const body = await session.json().catch(() => ({})) as { error?: string };
-        if (session.status === 403) {
-          await sendVerification(account.idToken);
+        const body = await session.json().catch(() => ({})) as { error?: string; code?: string };
+        if (session.status === 403 && body.code === "EMAIL_UNVERIFIED") {
+          try {
+            await sendVerification(account.idToken);
+          } catch {
+            setError("Your email still needs verification. Check your inbox and spam folder, or try signing in again later for a new link.");
+            setPending(false);
+            return;
+          }
           setError("Verify your email first. We sent you a fresh verification link.");
+        } else if (session.status === 403) {
+          setError("Please refresh the page and sign in again.");
         } else setError(body.error ?? "Couldn't sign you in. Please try again.");
         setPending(false);
         return;
@@ -41,7 +49,7 @@ export function LoginForm({ next }: { next: string }) {
       router.refresh();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Couldn't reach the server. Check your connection and try again.";
-      setError(message === "EMAIL_NOT_FOUND" || message === "INVALID_PASSWORD" || message === "INVALID_LOGIN_CREDENTIALS" ? (MESSAGES.CredentialsSignin ?? "That email and password don't match. Try again.") : message);
+      setError(message === "EMAIL_NOT_FOUND" || message === "INVALID_PASSWORD" || message === "INVALID_LOGIN_CREDENTIALS" ? (MESSAGES.CredentialsSignin ?? "That email and password don't match. Try again.") : "Couldn’t sign you in. Please try again later.");
       setPending(false);
     }
   }
