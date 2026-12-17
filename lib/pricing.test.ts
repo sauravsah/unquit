@@ -155,3 +155,19 @@ describe("calculateMonthlyBill with partial clawbacks (week 4)", () => {
     expect(bill).toMatchObject({ grossCents: 1_500, clawedBackCents: 990, totalCents: 1_500 });
   });
 });
+
+describe("billing input validation", () => {
+  it("rejects malformed partial reversals and caps", () => {
+    for (const value of [NaN, Infinity, -1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => calculateMonthlyBill([
+        { saveId: "a", kind: "cancel", amountCents: 200, clawedBackCents: value },
+      ])).toThrow(RangeError);
+      expect(() => remainingUnderCapCents(0, value)).toThrow(RangeError);
+    }
+  });
+
+  it("rejects totals outside the safe integer range", () => {
+    const line = { saveId: "a", kind: "cancel" as const, amountCents: Number.MAX_SAFE_INTEGER };
+    expect(() => calculateMonthlyBill([line, { ...line, saveId: "b" }])).toThrow(RangeError);
+  });
+});
