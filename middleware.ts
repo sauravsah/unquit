@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { jwtVerify } from "jose";
+import { jwtVerify } from "jose/jwt/verify";
 
 /** Paths that require a signed-in founder. */
 const PROTECTED_PREFIXES = ["/dashboard", "/admin"];
