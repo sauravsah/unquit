@@ -8,24 +8,30 @@
 //   DATABASE_URL_UNPOOLED  (direct connection: best for DDL; set by Vercel's Neon integration)
 //   DATABASE_URL           (pooled is fine too)
 //   POSTGRES_URL
+// Vercel preview: use only UNQUIT_PREVIEW_DATABASE_URL_UNPOOLED /
+// UNQUIT_PREVIEW_DATABASE_URL; never migrate the shared database.
 // Reads .env.local / .env when present, so locally `npm run db:migrate` just works.
 //
 // Optional: `npm run db:migrate -- --to 0004` stops after that version.
 import { existsSync } from "node:fs";
 import { Pool, neonConfig } from "@neondatabase/serverless";
 import { loadMigrations, migrate } from "../db/migrate-core.mjs";
+import { selectDatabaseConnection } from "../db/connection-config.mjs";
 
 for (const file of [".env.local", ".env"]) {
   if (existsSync(file) && typeof process.loadEnvFile === "function") process.loadEnvFile(file);
 }
 
-const pick = (...names) => names.map((n) => [n, process.env[n]]).find(([, v]) => v && v.trim() !== "");
-const found = pick("DATABASE_URL_UNPOOLED", "DATABASE_URL", "POSTGRES_URL");
+const found = selectDatabaseConnection(process.env, { migrate: true });
 if (!found) {
+  if (process.env.VERCEL_ENV === "preview") {
+    console.log("Preview database not configured: skipping database migrations (no shared database access).");
+    process.exit(0);
+  }
   console.error("No database configured: set DATABASE_URL (or DATABASE_URL_UNPOOLED / POSTGRES_URL). See .env.example.");
   process.exit(1);
 }
-const [source, connectionString] = found;
+const { source, connectionString } = found;
 
 const toArg = process.argv.find((a) => a.startsWith("--to"));
 const toIndex = process.argv.indexOf("--to");

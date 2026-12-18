@@ -287,6 +287,22 @@ describe("the email sequence (cron)", () => {
     expect(await runDunningSequence(t.deps)).toMatchObject({ sent: 1 });
   });
 
+  it("keeps reminders due in production until delivery is available", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    try {
+      const t = setup({ live: false });
+      const c = t.db.addCase();
+      expect(await runDunningSequence(t.deps)).toMatchObject({ paused: 1 });
+      expect(t.db.emails).toHaveLength(0);
+      expect(t.db.cases.get(c.id)!.sequence_step).toBe(0);
+      const resumed = { ...t.deps, email: fakeEmail({ live: true }).client };
+      expect(await runDunningSequence(resumed)).toMatchObject({ sent: 1 });
+      expect(await runDunningSequence(resumed)).toEqual({ considered: 0 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("logs instead of sending when there's no RESEND_API_KEY, and still moves on", async () => {
     const t = setup({ live: false });
     const c = t.db.addCase();

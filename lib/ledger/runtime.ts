@@ -16,8 +16,7 @@ function fromLine(): string {
 }
 
 /** Sends founder and admin emails through Resend (or logs them without RESEND_API_KEY). */
-export function createFounderMailer(db: Db): FounderMailer {
-  const email = getEmailClient();
+export function createFounderMailer(db: Db, email = getEmailClient()): FounderMailer {
   return {
     async toFounder(accountId, message) {
       const data = await attempt("Loading account owner", () =>
@@ -25,7 +24,7 @@ export function createFounderMailer(db: Db): FounderMailer {
       );
       const to = data ? await ownerEmail(db, data.owner_user_id) : null;
       if (!to) return false;
-      await email.send({
+      const result = await email.send({
         from: fromLine(),
         to,
         subject: message.subject,
@@ -34,7 +33,7 @@ export function createFounderMailer(db: Db): FounderMailer {
         idempotencyKey: message.idempotencyKey,
         tags: { kind: "founder" },
       });
-      return true;
+      return result.delivered;
     },
     async toAdmins(message) {
       for (const to of serverEnv.adminEmails()) {

@@ -155,6 +155,15 @@ describe("admin decisions", () => {
 });
 
 describe("receipt emails", () => {
+  it("does not consume a pending receipt when the email client reports no delivery", async () => {
+    const { db, save, mail, deps } = setup();
+    db.saves.get(save.id)!.verified_at = "2026-10-04T09:00:00.000Z";
+    expect(await sendReceiptEmails({ ...deps, mailer: { ...mail.mailer, toFounder: async () => false } })).toEqual({ sent: 0, failed: 1 });
+    expect(db.saves.get(save.id)!.receipt_emailed_at).toBeNull();
+    expect(await sendReceiptEmails(deps)).toEqual({ sent: 1, failed: 0 });
+    expect(await sendReceiptEmails(deps)).toEqual({ sent: 0, failed: 0 });
+    expect(mail.founder).toHaveLength(1);
+  });
   it("emails each verified save once, and retries a failed send", async () => {
     const { db, save, mail, deps } = setup();
     db.saves.get(save.id)!.verified_at = "2026-10-04T09:00:00.000Z";

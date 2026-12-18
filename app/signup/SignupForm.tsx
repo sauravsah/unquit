@@ -15,6 +15,7 @@ export function SignupForm({ next, minPasswordLength }: { next: string; minPassw
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
+  const [verificationFailed, setVerificationFailed] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -23,13 +24,30 @@ export function SignupForm({ next, minPasswordLength }: { next: string; minPassw
     setErrors([]);
     try {
       const account = await firebaseSignUp(email.trim(), password);
-      await sendVerification(account.idToken);
+      try {
+        await sendVerification(account.idToken);
+      } catch {
+        setPassword("");
+        setVerificationFailed(true);
+        return;
+      }
       router.replace(`/login?verify=sent&next=${encodeURIComponent(next)}`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Couldn't create your account. Please try again.";
-      setErrors([message === "EMAIL_EXISTS" ? "An account with that email already exists. Sign in instead." : message]);
+      setErrors([message === "EMAIL_EXISTS" ? "An account with that email already exists. Sign in instead." : "Couldn’t create your account. Check your details and try again."]);
       setPending(false);
     }
+  }
+
+  if (verificationFailed) {
+    return (
+      <div className="mt-8 space-y-4">
+        <p role="alert">Your account was created. We couldn’t confirm delivery of the verification email. Check your inbox and spam folder. If the link hasn’t arrived, sign in to request another one.</p>
+        <Link className="inline-block font-medium text-brand-text underline" href={`/login?next=${encodeURIComponent(next)}`}>
+          Continue to sign in
+        </Link>
+      </div>
+    );
   }
 
   const tooShort = password.length > 0 && password.length < minPasswordLength;

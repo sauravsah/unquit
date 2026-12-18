@@ -29,7 +29,7 @@ export const MONTHLY_FEE_CAP_CENTS = 29_900; // $299.00
 export const BASE_FEE_CENTS = 0;
 
 function assertCents(name: string, value: number): void {
-  if (!Number.isInteger(value) || value < 0) {
+  if (!Number.isSafeInteger(value) || value < 0) {
     throw new RangeError(`${name} must be a non-negative integer number of cents, got ${value}`);
   }
 }
@@ -128,11 +128,15 @@ export function calculateMonthlyBill(lines: readonly FeeLine[], capCents: number
       clawedBackCents += line.amountCents;
       continue;
     }
-    const partial = Math.min(line.amountCents, Math.max(0, Math.trunc(line.clawedBackCents ?? 0)));
+    const reversal = line.clawedBackCents ?? 0;
+    assertCents("clawedBackCents", reversal);
+    const partial = Math.min(line.amountCents, reversal);
     clawedBackCents += partial;
     grossCents += line.amountCents - partial;
   }
 
+  assertCents("grossCents", grossCents);
+  assertCents("clawedBackCents", clawedBackCents);
   const totalCents = Math.min(grossCents, capCents);
   return {
     grossCents,
@@ -150,6 +154,7 @@ export function calculateMonthlyBill(lines: readonly FeeLine[], capCents: number
  */
 export function remainingUnderCapCents(alreadyChargedCents: number, capCents: number = MONTHLY_FEE_CAP_CENTS): number {
   assertCents("alreadyChargedCents", alreadyChargedCents);
+  assertCents("capCents", capCents);
   return Math.max(0, capCents - alreadyChargedCents);
 }
 

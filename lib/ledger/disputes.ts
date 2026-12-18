@@ -36,7 +36,7 @@ export interface EvidenceStripe {
 }
 
 export interface FounderMailer {
-  /** Emails the account's owner. False when there was nobody to send to. */
+  /** Emails the account's owner. False when no email was accepted by the provider. */
   toFounder(accountId: string, email: RenderedEmail & { idempotencyKey: string }): Promise<boolean>;
   /** Emails everyone in ADMIN_EMAILS (best effort). */
   toAdmins(email: RenderedEmail & { idempotencyKey: string }): Promise<void>;
@@ -294,12 +294,17 @@ export async function sendReceiptEmails(
     const at = now.toISOString();
     if (!(await deps.repo.claimReceiptEmail(save.id, at))) continue;
     try {
-      await deps.mailer.toFounder(save.account_id, {
+      const delivered = await deps.mailer.toFounder(save.account_id, {
         ...receiptEmail(save, receiptUrl(deps.appUrl, save.receipt_number), {
           overlap: save.type === "dunning" && (await deps.repo.linesForSave(save.id)).some((l) => !!l.overlap_save_id),
         }),
         idempotencyKey: `receipt/${save.id}`,
       });
+      if (!delivered) {
+        await deps.repo.releaseReceiptEmail(save.id, at);
+        failed++;
+        continue;
+      }
       sent++;
     } catch (error) {
       await deps.repo.releaseReceiptEmail(save.id, at);
