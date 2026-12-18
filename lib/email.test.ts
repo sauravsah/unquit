@@ -56,6 +56,24 @@ describe("email client", () => {
     });
   });
 
+  it("blocks real recipients before any provider call in preview", async () => {
+    const fetch = vi.fn();
+    const client = createEmailClient({ apiKey: "re_test_key", fetch, testOnly: true });
+    for (const to of [message.to, "delivered@resend.dev, actual@example.com", "anything@resend.dev"]) {
+      await expect(client.send({ ...message, to })).rejects.toMatchObject({ status: 422, retryable: false });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each(["delivered", "bounced", "complained"])("uses the sandbox sender for the %s simulation", async (event) => {
+    const fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ id: "re_test" }) }));
+    const client = createEmailClient({ apiKey: "re_test_key", fetch, testOnly: true });
+    await expect(client.send({ ...message, to: ` ${event.toUpperCase()}@resend.dev ` })).resolves.toEqual({ id: "re_test", delivered: true });
+    const [, init] = fetch.mock.calls[0] as unknown as [string, { body: string }];
+    expect(JSON.parse(init.body)).toMatchObject({ from: "Unquit test <onboarding@resend.dev>", to: [`${event}@resend.dev`] });
+    expect(JSON.parse(init.body)).not.toHaveProperty("reply_to");
+  });
+
   it("marks rate limits and outages as retryable, and bad requests as not", async () => {
     const respond = (status: number) =>
       createEmailClient({ apiKey: "re_x", fetch: async () => ({ ok: false, status, json: async () => ({ message: "nope" }) }) });

@@ -53,11 +53,15 @@ type FetchLike = (url: string, init: { method: string; headers: Record<string, s
 
 const RESEND_URL = "https://api.resend.com/emails";
 const TAG_SAFE = /[^A-Za-z0-9_-]/g;
+// Resend provides these simulated destinations without delivering to a real mailbox.
+const TEST_RECIPIENTS = new Set(["delivered@resend.dev", "bounced@resend.dev", "complained@resend.dev"]);
 
 export function createEmailClient(options: {
   apiKey: string;
   fetch?: FetchLike;
   log?: (line: string) => void;
+  /** Preview can exercise the provider without sending to real customers. */
+  testOnly?: boolean;
 }): EmailClient {
   const apiKey = options.apiKey.trim();
   const doFetch = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
@@ -78,6 +82,10 @@ export function createEmailClient(options: {
   return {
     live: true,
     async send(message) {
+      const recipient = options.testOnly ? message.to.trim().toLowerCase() : message.to;
+      if (options.testOnly && !TEST_RECIPIENTS.has(recipient)) {
+        throw new EmailSendError("Preview email is restricted to Resend simulation addresses.", 422, false);
+      }
       const headers: Record<string, string> = {
         Authorization: `Bearer ${apiKey}`,
         "Content-Type": "application/json",
@@ -85,13 +93,13 @@ export function createEmailClient(options: {
       if (message.idempotencyKey) headers["Idempotency-Key"] = message.idempotencyKey.slice(0, 256);
 
       const body: Record<string, unknown> = {
-        from: message.from,
-        to: [message.to],
+        from: options.testOnly ? "Unquit test <onboarding@resend.dev>" : message.from,
+        to: [recipient],
         subject: message.subject,
         html: message.html,
         text: message.text,
       };
-      if (message.replyTo) body.reply_to = message.replyTo;
+      if (message.replyTo && !options.testOnly) body.reply_to = message.replyTo;
       if (message.tags) {
         body.tags = Object.entries(message.tags).map(([name, value]) => ({
           name: name.replace(TAG_SAFE, "_"),
@@ -124,7 +132,10 @@ let cached: EmailClient | null = null;
 
 /** The app's email client, configured from RESEND_API_KEY. */
 export function getEmailClient(): EmailClient {
-  if (!cached) cached = createEmailClient({ apiKey: serverEnv.resendApiKey() });
+  if (!cached) cached = createEmailClient({
+    apiKey: serverEnv.resendApiKey(),
+    testOnly: process.env.VERCEL_ENV === "preview",
+  });
   return cached;
 }
 
