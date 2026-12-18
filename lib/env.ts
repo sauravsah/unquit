@@ -6,6 +6,8 @@
  * clear error at request time instead of failing silently.
  */
 
+import { selectDatabaseConnection } from "@/db/connection-config.mjs";
+
 function required(name: string, value: string | undefined): string {
   if (!value || value.trim() === "") {
     throw new Error(
@@ -29,11 +31,14 @@ export const publicEnv = {
 // Server-only secrets. Never import these from a "use client" file.
 export const serverEnv = {
   /** Public beta safety switch. It defaults on until a deliberate live launch. */
-  betaMode: () => (process.env.UNQUIT_BETA_MODE ?? "true").trim() !== "false",
+  betaMode: () => process.env.VERCEL_ENV === "preview" || (process.env.UNQUIT_BETA_MODE ?? "true").trim() !== "false",
   // Postgres (Neon). Vercel's Neon integration sets DATABASE_URL (pooled) and
   // POSTGRES_URL; either works for the app. Migrations prefer the unpooled URL.
   databaseUrl: () =>
-    required("DATABASE_URL", firstSet(process.env.DATABASE_URL, process.env.POSTGRES_URL, process.env.DATABASE_URL_UNPOOLED)),
+    required(
+      process.env.VERCEL_ENV === "preview" ? "UNQUIT_PREVIEW_DATABASE_URL" : "DATABASE_URL",
+      selectDatabaseConnection(process.env)?.connectionString,
+    ),
   // Auth.js: signs and encrypts the session JWT. `openssl rand -base64 32`.
   // NEXTAUTH_SECRET is accepted as a fallback for older setups.
   authSecret: () => required("AUTH_SECRET", firstSet(process.env.AUTH_SECRET, process.env.NEXTAUTH_SECRET)),
